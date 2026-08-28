@@ -641,7 +641,7 @@ describe('handleMisubRequest regression coverage', () => {
         }
     });
 
-    it('serves the preserved aggregate cache when a forced refresh collapses from many nodes to one', async () => {
+    it('replaces the aggregate cache when a forced refresh returns a valid small node list', async () => {
         const subscriptions = [{
             id: 'sub-a',
             name: 'Airport A',
@@ -670,7 +670,6 @@ describe('handleMisubRequest regression coverage', () => {
         )));
 
         const logSpy = silenceExpectedRequestLogs();
-        const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
         try {
             const { handleMisubRequest } = await import('../../functions/modules/subscription/main-handler.js');
             const response = await handleMisubRequest({
@@ -683,16 +682,13 @@ describe('handleMisubRequest regression coverage', () => {
             const text = await response.text();
 
             expect(response.status).toBe(200);
-            expect(text.split('\n').filter(Boolean)).toHaveLength(156);
-            expect(text).toContain('trojan://cached0@node0.example.com:443#Cached-0');
-            expect(text).not.toContain('11111111-1111-1111-1111-111111111111');
-            expect(adapter.store.get('node_cache_token_stable-token').nodeCount).toBe(156);
-            expect(warnSpy).toHaveBeenCalledWith(
-                '[Cache] Refusing to overwrite cache node_cache_token_stable-token after suspicious node-count drop (156 -> 3)'
-            );
+            expect(text.split('\n').filter(Boolean)).toHaveLength(3);
+            expect(text).toContain('vless://11111111-1111-1111-1111-111111111111');
+            expect(text).not.toContain('trojan://cached0@node0.example.com:443#Cached-0');
+            expect(adapter.store.get('node_cache_token_stable-token').nodeCount).toBe(3);
+            expect(adapter.store.get('node_cache_token_stable-token').nodes).toContain('vless://11111111-1111-1111-1111-111111111111');
         } finally {
             logSpy.mockRestore();
-            warnSpy.mockRestore();
         }
     });
 });

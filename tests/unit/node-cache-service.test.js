@@ -10,7 +10,6 @@ import {
     createCacheHeaders,
     triggerBackgroundRefresh,
     getCacheConfig,
-    isSuspiciousNodeCountDrop,
     isLikelyPartialAggregateNodeList
 } from '../../functions/services/node-cache-service.js';
 
@@ -94,8 +93,7 @@ describe('node-cache-service', () => {
         }
     });
 
-    it('refuses to overwrite a healthy large cache after a severe node-count drop', async () => {
-        const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    it('overwrites a healthy large cache when a valid upstream result has far fewer nodes', async () => {
         const healthyNodes = Array.from({ length: 156 }, (_, index) =>
             `trojan://password${index}@node${index}.example.com:443#Node-${index}`
         ).join('\n') + '\n';
@@ -108,31 +106,17 @@ describe('node-cache-service', () => {
             }
         });
 
-        try {
-            const updated = await setCache(
-                storage,
-                'cache',
-                'vless://11111111-1111-1111-1111-111111111111@example.com:443#11111111-1111-1111-1111-111111111111\n',
-                ['Airport']
-            );
-            const cached = await getCache(storage, 'cache');
+        const updated = await setCache(
+            storage,
+            'cache',
+            'vless://11111111-1111-1111-1111-111111111111@example.com:443#11111111-1111-1111-1111-111111111111\n',
+            ['Airport']
+        );
+        const cached = await getCache(storage, 'cache');
 
-            expect(updated).toBe(false);
-            expect(cached.data.nodeCount).toBe(156);
-            expect(cached.data.nodes).toBe(healthyNodes);
-            expect(warnSpy).toHaveBeenCalledWith(
-                '[Cache] Refusing to overwrite cache cache after suspicious node-count drop (156 -> 1)'
-            );
-        } finally {
-            warnSpy.mockRestore();
-        }
-    });
-
-    it('allows normal node-count changes and only flags severe drops from established caches', () => {
-        expect(isSuspiciousNodeCountDrop(156, 1)).toBe(true);
-        expect(isSuspiciousNodeCountDrop(156, 80)).toBe(false);
-        expect(isSuspiciousNodeCountDrop(9, 1)).toBe(false);
-        expect(isSuspiciousNodeCountDrop(0, 1)).toBe(false);
+        expect(updated).toBe(true);
+        expect(cached.data.nodeCount).toBe(1);
+        expect(cached.data.nodes).toContain('vless://11111111-1111-1111-1111-111111111111@example.com:443');
     });
 
     it('recognizes the traffic-node plus UUID-node signature of a partial aggregate result', async () => {

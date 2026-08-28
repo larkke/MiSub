@@ -18,13 +18,6 @@ function hasUsableCachedNodes(cachedData) {
     return Boolean(String(cachedData?.nodes || '').trim()) && countCachedNodes(cachedData) > 0;
 }
 
-function isCacheFarBelowExpected(cachedData, expectedNodeCount) {
-    const expected = Number(expectedNodeCount);
-    if (!Number.isFinite(expected) || expected < 10) return false;
-    const cached = countCachedNodes(cachedData);
-    return cached / expected < 0.3;
-}
-
 function populateCachedStats(context, cachedNodeCount, targetMisubsCount) {
     if (!context) return;
     context.generationStats = {
@@ -42,8 +35,7 @@ export async function resolveNodeListWithCache({
     forceRefresh,
     refreshNodes,
     context,
-    targetMisubsCount,
-    expectedNodeCount = 0
+    targetMisubsCount
 }) {
     const { data: cachedData, status: cacheStatus } = forceRefresh
         ? { data: null, status: 'miss' }
@@ -51,14 +43,11 @@ export async function resolveNodeListWithCache({
 
     let combinedNodeList;
     let cacheHeaders = {};
-    const cacheLooksIncomplete = cachedData && (
-        isCacheFarBelowExpected(cachedData, expectedNodeCount)
-        || isLikelyPartialAggregateNodeList(cachedData.nodes)
-    );
+    const cacheLooksIncomplete = cachedData && isLikelyPartialAggregateNodeList(cachedData.nodes);
     const canUseCachedData = cachedData && hasUsableCachedNodes(cachedData) && !cacheLooksIncomplete;
 
     if (cacheLooksIncomplete) {
-        console.warn(`[Cache] Ignoring incomplete cache ${cacheKey} (${countCachedNodes(cachedData)} cached vs ${expectedNodeCount} expected nodes)`);
+        console.warn(`[Cache] Ignoring incomplete cache ${cacheKey} with a known partial-result signature`);
     }
 
     if (cacheStatus === 'fresh' && canUseCachedData) {

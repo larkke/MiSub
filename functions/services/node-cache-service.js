@@ -16,19 +16,6 @@ const CACHE_CONFIG = {
     BACKGROUND_REFRESH_TIMEOUT: 25000    // 后台刷新超时：25 秒
 };
 
-// A truncated upstream response can still contain a few valid nodes. Protect
-// a previously healthy large cache from being replaced by that partial result.
-const SHRINK_PROTECTION_MIN_CACHED_NODES = 10;
-const SHRINK_PROTECTION_MAX_RATIO = 0.3;
-
-export function isSuspiciousNodeCountDrop(previousCount, nextCount) {
-    const previous = Number(previousCount);
-    const next = Number(nextCount);
-    if (!Number.isFinite(previous) || !Number.isFinite(next)) return false;
-    if (previous < SHRINK_PROTECTION_MIN_CACHED_NODES || next >= previous) return false;
-    return next / previous < SHRINK_PROTECTION_MAX_RATIO;
-}
-
 export function isLikelyPartialAggregateNodeList(nodes) {
     const lines = String(nodes || '').split(/\r?\n+/).map(line => line.trim()).filter(Boolean);
     if (lines.length < 2 || lines.length > 3) return false;
@@ -118,11 +105,6 @@ export async function setCache(storageAdapter, cacheKey, nodes, sources = []) {
                 return false;
             }
         }
-        if (isSuspiciousNodeCountDrop(existingNodeCount, nodeCount)) {
-            console.warn(`[Cache] Refusing to overwrite cache ${cacheKey} after suspicious node-count drop (${existingNodeCount} -> ${nodeCount})`);
-            return false;
-        }
-
         const cacheEntry = {
             nodes,
             timestamp: Date.now(),

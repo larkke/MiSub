@@ -57,7 +57,7 @@ describe('resolveNodeListWithCache', () => {
         expect(refreshNodes).toHaveBeenCalledWith(false);
     });
 
-    it('ignores a fresh aggregate cache that is far below the known subscription node count', async () => {
+    it('returns a fresh aggregate cache even when the final output is much smaller than source history', async () => {
         const refreshNodes = vi.fn().mockResolvedValue('trojan://fresh@example.com:443#Fresh');
 
         const result = await resolveNodeListWithCache({
@@ -71,13 +71,36 @@ describe('resolveNodeListWithCache', () => {
             forceRefresh: false,
             refreshNodes,
             context: {},
-            targetMisubsCount: 1,
-            expectedNodeCount: 156
+            targetMisubsCount: 1
         });
 
-        expect(result.combinedNodeList).toBe('trojan://fresh@example.com:443#Fresh');
-        expect(result.cacheHeaders['X-Cache-Status']).toBe('MISS');
-        expect(refreshNodes).toHaveBeenCalledWith(false);
+        expect(result.combinedNodeList).toBe('trojan://cached@example.com:443#Cached\n');
+        expect(result.cacheHeaders['X-Cache-Status']).toBe('HIT');
+        expect(refreshNodes).not.toHaveBeenCalled();
+    });
+
+    it('returns a low-count stale cache immediately and refreshes it in the background', async () => {
+        const refreshNodes = vi.fn().mockResolvedValue('trojan://fresh@example.com:443#Fresh');
+        const waitUntil = vi.fn();
+
+        const result = await resolveNodeListWithCache({
+            storageAdapter: createStorage({
+                nodes: 'trojan://cached@example.com:443#Cached\n',
+                timestamp: Date.now() - (3 * 60 * 1000 + 1),
+                nodeCount: 2,
+                sources: ['airport']
+            }),
+            cacheKey: 'node_cache_token_stale_low_count',
+            forceRefresh: false,
+            refreshNodes,
+            context: { waitUntil },
+            targetMisubsCount: 1
+        });
+
+        expect(result.combinedNodeList).toBe('trojan://cached@example.com:443#Cached\n');
+        expect(result.cacheHeaders['X-Cache-Status']).toBe('REFRESHING');
+        expect(refreshNodes).toHaveBeenCalledWith(true);
+        expect(waitUntil).toHaveBeenCalledTimes(1);
     });
 
     it('ignores the known partial-result signature even when no expected node count is available', async () => {

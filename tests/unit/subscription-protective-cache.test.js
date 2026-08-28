@@ -169,7 +169,7 @@ describe('subscription protective node cache', () => {
         expect(typeof updatedSub.lastUpdate).toBe('string');
     });
 
-    it('stores lastGoodNodeCount after a healthy user subscription refresh', async () => {
+    it('does not write lastGoodNodeCount after a successful user subscription refresh', async () => {
         const nodes = Array.from({ length: 12 }, (_, index) =>
             `trojan://pass${index}@node${index}.example.com:443#Node-${index}`
         ).join('\n');
@@ -193,7 +193,7 @@ describe('subscription protective node cache', () => {
 
         const [updatedSub] = await storage.get('misub_subscriptions_v1');
         expect(updatedSub.nodeCount).toBe(12);
-        expect(updatedSub.lastGoodNodeCount).toBe(12);
+        expect(updatedSub.lastGoodNodeCount).toBeUndefined();
     });
 
     it('enableNodeCache 关闭时，拉取失败不使用旧缓存', async () => {
@@ -219,7 +219,7 @@ describe('subscription protective node cache', () => {
         expect(result.trim()).toBe('');
     });
 
-    it('enableNodeCache 开启时，异常缩水回退到机场旧缓存', async () => {
+    it('enableNodeCache 开启时，接受有效但节点数明显减少的新结果', async () => {
         const cacheKey = buildSubscriptionNodeCacheKey({ id: 'sub-a', url: 'https://example.com/sub' });
         const cachedNodes = Array.from({ length: 156 }, (_, index) =>
             `trojan://cached${index}@node${index}.example.com:443#Cached-${index}`
@@ -247,12 +247,14 @@ describe('subscription protective node cache', () => {
         );
 
         const cache = await storage.get(cacheKey);
-        expect(result.trim().split('\n')).toHaveLength(cachedNodes.length);
-        expect(cache.nodes).toEqual(cachedNodes);
-        expect(cache.nodeCount).toBe(cachedNodes.length);
+        expect(result.trim().split('\n')).toHaveLength(1);
+        expect(cache.nodes).toEqual([
+            'vless://11111111-1111-1111-1111-111111111111@example.com:443#11111111-1111-1111-1111-111111111111'
+        ]);
+        expect(cache.nodeCount).toBe(1);
     });
 
-    it('known historical node count rejects a partial refresh even without per-sub cache', async () => {
+    it('accepts a valid small refresh even when the subscription previously had many nodes', async () => {
         const storage = createMemoryStorage();
         vi.stubGlobal('fetch', vi.fn(async () => new Response(
             'vless://11111111-1111-1111-1111-111111111111@example.com:443#11111111-1111-1111-1111-111111111111',
@@ -269,10 +271,10 @@ describe('subscription protective node cache', () => {
             false
         );
 
-        expect(result.trim()).toBe('');
+        expect(result.trim()).toBe('vless://11111111-1111-1111-1111-111111111111@example.com:443#11111111-1111-1111-1111-111111111111');
     });
 
-    it('keeps lastGoodNodeCount when a user subscription request only sees one node', async () => {
+    it('ignores legacy lastGoodNodeCount when a user subscription request sees one node', async () => {
         const storage = createMemoryStorage({
             misub_subscriptions_v1: [{
                 id: 'sub-a',
@@ -297,7 +299,7 @@ describe('subscription protective node cache', () => {
             false
         );
 
-        expect(result.trim()).toBe('');
+        expect(result.trim()).toBe('vless://11111111-1111-1111-1111-111111111111@example.com:443#11111111-1111-1111-1111-111111111111');
         await Promise.all(waitUntilPromises);
         const [updated] = await storage.get('misub_subscriptions_v1');
         expect(updated.nodeCount).toBe(1);

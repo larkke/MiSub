@@ -122,7 +122,7 @@ describe('handleNodeCountRequest error body handling', () => {
         }
     });
 
-    it('protects the stored healthy node count when automatic refresh sees one partial node', async () => {
+    it('updates the stored node count when a successful refresh returns fewer valid nodes', async () => {
         const adapter = createAdapter({
             settings: { builtinSkipCertVerify: false },
             subscriptions: [{
@@ -151,9 +151,8 @@ describe('handleNodeCountRequest error body handling', () => {
         const subscriptions = adapter.store.get('misub_subscriptions_v1');
 
         expect(data.success).toBe(true);
-        expect(data.data.count).toBe(156);
-        expect(data.data.protected).toBe(true);
-        expect(subscriptions[0]).toMatchObject({ nodeCount: 156, lastGoodNodeCount: 156 });
-        expect(adapter.updateSubscriptionById).not.toHaveBeenCalled();
+        expect(data.data.count).toBe(1);
+        expect(subscriptions[0]).toMatchObject({ nodeCount: 1, lastGoodNodeCount: 156 });
+        expect(adapter.updateSubscriptionById).toHaveBeenCalledTimes(1);
     });
 });
